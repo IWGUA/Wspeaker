@@ -2,10 +2,11 @@ import { dlopen } from "bun:ffi";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { warn } from "./log.ts";
 
 const help = `Wspeaker – Hyprland 本地语音听写
 
-  bun start                         开始持续监听麦克风
+  bun start                         开始持续监听麦克风，识别出的文字输入到光标所在位置
   bun start --check                 检查桌面、离线模型和麦克风
   bun start --download-model        下载 SenseVoice 和 Silero VAD 模型
 
@@ -70,7 +71,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     const options = { modelDir: values.model, language: values.language, device: values.microphone };
     try {
       if (values.check) {
-        console.log("Hyprland 和 AT-SPI 已连接。");
+        console.log("Hyprland 可以连接。");
         await createSpeech(options);
         console.log("离线语音模型可以加载。");
         await checkMicrophone(values.microphone);
@@ -82,24 +83,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       process.on("SIGINT", stop);
       process.on("SIGTERM", stop);
       try {
-        const { Dictation } = await import("./routing.ts");
+        const { dictate } = await import("./dictation.ts");
         const speech = await createSpeech(options);
-        const dictation = new Dictation(desktop);
         console.log("Wspeaker 正在监听麦克风。开口即可听写。");
-        for await (const event of speech.events(undefined, controller.signal)) {
-          if (controller.signal.aborted) break;
-          if (event.type === "start") await dictation.started(event.startedAt);
-          else await dictation.recognized(event.startedAt, event.text);
-        }
+        await dictate(speech.events(undefined, controller.signal), desktop);
       } finally {
         await lock.close();
       }
     } finally {
-      await desktop.close();
+      desktop.close();
     }
   } catch (error) {
     if (!controller.signal.aborted) {
-      console.error(`Wspeaker：${error instanceof Error ? error.message : String(error)}`);
+      warn(error instanceof Error ? error.message : String(error));
       return 1;
     }
   } finally {

@@ -6,6 +6,7 @@
   "scripts": {
     "start": "bun src/main.ts",
     "check": "tsc --noEmit",
+    "mutation": "bun tools/mutation-check.ts",
     "test": "bun test"
   },
   "dependencies": {
